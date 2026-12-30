@@ -1,0 +1,176 @@
+name: PrintDesk Azure Deployment
+
+on:
+  push:
+    branches:
+      - main
+
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: printdesk-production
+  cancel-in-progress: false
+
+jobs:
+  test:
+    name: Validate PrintDesk
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Run unit tests
+        run: node --test tests/logic.test.js
+
+      - name: Validate JavaScript
+        run: |
+          node --check site/logic.js
+          node --check site/app.js
+
+      - name: Validate JSON
+        run: |
+          python3 -m json.tool site/health.json > /dev/null
+          python3 -m json.tool site/version.json > /dev/null
+
+      - name: Validate required files
+        run: |
+          test -s site/index.html
+          test -s site/styles.css
+          test -s site/logic.js
+          test -s site/app.js
+          test -s site/health.json
+          test -s site/version.json
+
+  deploy:
+    name: Deploy to Azure
+    needs: test
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: read
+      id-token: write
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Azure Login
+        uses: azure/login@v3
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Package application
+        id: package
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          mkdir -p dist
+
+          RELEASE="${GITHUB_SHA}"
+          PACKAGE="printdesk-${RELEASE}.tar.gz"
+
+          tar -czf "dist/$PACKAGE" -C site .
+
+          SHA="$(sha256sum "dist/$PACKAGE" | awk '{print $1}')"
+
+          printf '%s  %s\n' "$SHA" "$PACKAGE" \
+            > "dist/${PACKAGE}.sha256"
+
+          echo "release=$RELEASE" >> "$GITHUB_OUTPUT"
+          echo "package=$PACKAGE" >> "$GITHUB_OUTPUT"
+          echo "sha=$SHA" >> "$GITHUB_OUTPUT"
+
+      - name: Upload release to Azure Blob
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          az storage blob upload \
+            --account-name printdeskdcl3tcqk \
+            --container-name releases \
+            --name "${{ steps.package.outputs.package }}" \
+            --file "dist/${{ steps.package.outputs.package }}" \
+            --auth-mode login \
+            --overwrite false \
+            --output none
+
+      - name: Deploy using Azure VM Run Command
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          az vm run-command invoke \
+            --resource-group RG-Birlasoft07 \
+            --name printdesk-vm \
+            --command-id RunShellScript \
+            --scripts @scripts/deploy.sh \
+            --parameters \
+              "release=${{ steps.package.outputs.release }}" \
+              "sha=${{ steps.package.outputs.sha }}" \
+            --output json > run-command-result.json
+
+          python3 - <<'PY'
+          import json
+          import sys
+
+          with open("run-command-result.json") as f:
+              result = json.load(f)
+
+          messages = [
+              item.get("message", "")
+              for item in result.get("value", [])
+          ]
+
+          for message in messages:
+              print(message)
+
+          if not any(
+              "Deployment successful:" in message
+              and "Health check passed" in message
+              for message in messages
+          ):
+              print("Deployment confirmation missing")
+              sys.exit(1)
+          PY
+
+      - name: Verify public application
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          curl --fail --silent --show-error \
+            --retry 5 \
+            --retry-delay 3 \
+            http://20.219.15.74/health.json \
+            | python3 -c '
+          import json,sys
+          data=json.load(sys.stdin)
+          assert data.get("status") == "ok"
+          assert data.get("service") == "printdesk"
+          '
+
+          curl --fail --silent --show-error \
+            http://20.219.15.74/version.json
+
+      - name: Upload deployment evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: printdesk-deployment-evidence
+          path: |
+            dist/*.sha256
+            run-command-result.json
+          if-no-files-found: ignore
+          retention-days: 30
