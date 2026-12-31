@@ -97,15 +97,50 @@ jobs:
         run: |
           set -euo pipefail
 
-          az storage blob upload \
+          PACKAGE="${{ steps.package.outputs.package }}"
+          EXPECTED="${{ steps.package.outputs.sha }}"
+
+          EXISTS=$(az storage blob exists \
             --account-name printdeskdcl3tcqk \
             --container-name releases \
-            --name "${{ steps.package.outputs.package }}" \
-            --file "dist/${{ steps.package.outputs.package }}" \
+            --name "$PACKAGE" \
             --auth-mode login \
-            --overwrite false \
-            --output none
+            --query exists \
+            --output tsv)
 
+          if [ "$EXISTS" = "true" ]; then
+            echo "Release already exists. Verifying checksum."
+
+            az storage blob download \
+              --account-name printdeskdcl3tcqk \
+              --container-name releases \
+              --name "$PACKAGE" \
+              --file "/tmp/$PACKAGE" \
+              --auth-mode login \
+              --overwrite true \
+              --output none
+
+            ACTUAL="$(sha256sum "/tmp/$PACKAGE" | awk '{print $1}')"
+
+            if [ "$ACTUAL" != "$EXPECTED" ]; then
+              echo "ERROR: Existing release checksum mismatch."
+              exit 1
+            fi
+
+            echo "Existing release verified."
+
+          else
+            echo "Uploading new release."
+
+            az storage blob upload \
+              --account-name printdeskdcl3tcqk \
+              --container-name releases \
+              --name "$PACKAGE" \
+              --file "dist/$PACKAGE" \
+              --auth-mode login \
+              --overwrite false \
+              --output none
+          fi   
       - name: Deploy using Azure VM Run Command
         shell: bash
         run: |
