@@ -1,0 +1,67 @@
+groups:
+  - name: printdesk-alerts
+    rules:
+
+      - alert: PrintDeskUnavailable
+        expr: probe_success{job="printdesk-http",instance="http://127.0.0.1/health.json"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "PrintDesk health endpoint unavailable"
+          description: "PrintDesk health probe has failed for one minute."
+
+      - alert: PrintDeskHighLatency
+        expr: probe_duration_seconds{job="printdesk-http",instance="http://127.0.0.1/health.json"} > 1
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "PrintDesk health endpoint latency is high"
+          description: "Health probe duration has exceeded one second for five minutes."
+
+      - alert: PrintDeskHighCPU
+        expr: 100 * (1 - avg(rate(node_cpu_seconds_total{mode="idle"}[5m]))) > 85
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "PrintDesk VM CPU usage exceeds 85 percent"
+
+      - alert: PrintDeskLowDisk
+        expr: 100 * node_filesystem_avail_bytes{mountpoint="/"} / node_filesystem_size_bytes{mountpoint="/"} < 15
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "PrintDesk VM has less than 15 percent disk space available"
+
+  - name: printdesk-slo
+    rules:
+
+      - record: printdesk:availability:ratio_30d
+        expr: avg_over_time(probe_success{job="printdesk-http",instance="http://127.0.0.1/health.json"}[30d])
+
+      - record: printdesk:error_budget_remaining:ratio
+        expr: 1 - ((1 - printdesk:availability:ratio_30d) / 0.01)
+
+      - alert: PrintDeskErrorBudgetFastBurn
+        expr: (1 - avg_over_time(probe_success{job="printdesk-http",instance="http://127.0.0.1/health.json"}[1h])) > 0.144 and (1 - avg_over_time(probe_success{job="printdesk-http",instance="http://127.0.0.1/health.json"}[5m])) > 0.144
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "PrintDesk is using its error budget too fast"
+
+  - name: printdesk-extra
+    rules:
+      - alert: PrintDeskProbeNoData
+        expr: absent(probe_success{job="printdesk-http",instance="http://127.0.0.1/health.json"})
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "No probe data for PrintDesk"
+
+      - record: printdesk:probe_samples:count_30d
+        expr: count_over_time(probe_success{job="printdesk-http",instance="http://127.0.0.1/health.json"}[30d])

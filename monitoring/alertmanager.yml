@@ -1,0 +1,10 @@
+route:
+  receiver: local-test
+  group_by: ['alertname']
+  group_wait: 10s
+  group_interval: 30s
+receivers:
+  - name: local-test
+    webhook_configs:
+      - url: http://127.0.0.1:5001/
+        send_resolved: true
