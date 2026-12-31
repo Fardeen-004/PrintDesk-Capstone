@@ -161,6 +161,8 @@ jobs:
           set -euo pipefail
 
           {
+            printf '%s\n' 'if [ -z "${BASH_VERSION:-}" ]; then exec /bin/bash "$0" "$@"; fi'
+
             printf 'set -- "release=%s" "sha=%s"\n' \
               "${{ steps.package.outputs.release }}" \
               "${{ steps.package.outputs.sha }}"
