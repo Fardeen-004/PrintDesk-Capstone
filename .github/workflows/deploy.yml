@@ -160,14 +160,19 @@ jobs:
         run: |
           set -euo pipefail
 
+          {
+            printf 'set -- "release=%s" "sha=%s"\n' \
+              "${{ steps.package.outputs.release }}" \
+              "${{ steps.package.outputs.sha }}"
+
+            cat scripts/deploy.sh
+          } > /tmp/printdesk-run-command.sh
+
           az vm run-command invoke \
             --resource-group RG-Birlasoft07 \
             --name printdesk-vm \
             --command-id RunShellScript \
-            --scripts @scripts/deploy.sh \
-            --parameters \
-              "release=${{ steps.package.outputs.release }}" \
-              "sha=${{ steps.package.outputs.sha }}" \
+            --scripts @/tmp/printdesk-run-command.sh \
             --output json > run-command-result.json
 
           python3 -c '
