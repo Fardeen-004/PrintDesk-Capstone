@@ -12,7 +12,7 @@ for arg in "$@"; do
   esac
 done
 
-if [[ ! "$RELEASE" =~ ^[a-f0-9]{40}$ ]]; then
+if [[ ! "$RELEASE" =~ ^[a-f0-9]{40}-[0-9]+-[0-9]+$ ]]; then
   echo "ERROR: Invalid release commit SHA"
   exit 1
 fi
