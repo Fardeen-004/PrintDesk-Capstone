@@ -106,6 +106,11 @@ function render() {
         : 'Not priced';
 
     cell(row, mode);
+    const rate = Object.hasOwn(P.rates, r.printMode)
+        ? '₹' + P.rates[r.printMode] + '/page'
+        : 'Not priced';
+
+    cell(row, rate);
 
     cell(row, P.formatCharge(r));
 
