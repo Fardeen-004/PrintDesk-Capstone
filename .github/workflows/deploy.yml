@@ -87,8 +87,7 @@ jobs:
           RELEASE="${GITHUB_SHA}-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
           PACKAGE="printdesk-${RELEASE}.tar.gz"
 
-          python3 -c 'import json,os; p="dist/staging/version.json"; v=json.load(open(p)); v["commit"]=os.environ["GITHUB_SHA"]; open(p,"w").write(json.dumps(v,indent=2)+"\\n")'
-
+          python3 -c 'import json,os; p="dist/staging/version.json"; v=json.load(open(p)); v["commit"]=os.environ["GITHUB_SHA"]; open(p,"w").write(json.dumps(v,indent=2)+chr(10))'
           tar -czf "dist/$PACKAGE" -C dist/staging .
 
           SHA="$(sha256sum "dist/$PACKAGE" | awk '{print $1}')"
