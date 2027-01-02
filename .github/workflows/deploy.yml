@@ -76,9 +76,9 @@ jobs:
           subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
 
       - name: Package PrintDesk release
-          id: package
-          shell: bash
-          run: |
+        id: package
+        shell: bash
+        run: |
           set -euo pipefail
 
           mkdir -p dist/staging
@@ -87,13 +87,13 @@ jobs:
           RELEASE="${GITHUB_SHA}-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
           PACKAGE="printdesk-${RELEASE}.tar.gz"
 
-          python3 -c 'import json,os; p="dist/staging/version.json"; v=json.load(open(p)); v["commit"]=os.environ["GITHUB_SHA"]; open(p,"w").write(json.dumps(v,indent=2)+"\n")'
+          python3 -c 'import json,os; p="dist/staging/version.json"; v=json.load(open(p)); v["commit"]=os.environ["GITHUB_SHA"]; open(p,"w").write(json.dumps(v,indent=2)+"\\n")'
 
           tar -czf "dist/$PACKAGE" -C dist/staging .
 
           SHA="$(sha256sum "dist/$PACKAGE" | awk '{print $1}')"
 
-          printf '%s  %s\n' "$SHA" "$PACKAGE" > "dist/${PACKAGE}.sha256"
+          printf '%s  %s\\n' "$SHA" "$PACKAGE" > "dist/${PACKAGE}.sha256"
 
           echo "release=$RELEASE" >> "$GITHUB_OUTPUT"
           echo "package=$PACKAGE" >> "$GITHUB_OUTPUT"
